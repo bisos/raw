@@ -449,6 +449,111 @@ In the container the invoker is bystar, which is why it did not show there.
   - Parsed only; not run. Order of release: webCap (=astroSite-sbom.pcs= on PATH) before the site repos
     are pushed or pals released, else those sites' sbom step fails; bisos.sbom; bisos.capability.
 
+** TODO [#A] <<3.8>> The second box CBMs run (261128123151): the CBM problems  :aiAndMe:
+:PROPERTIES:
+:REPO: bisos/bsip4 bisos-pip/dnsCap bisos-pip/webCap bisos-pip/debian bxObjects/bro_rawBisos bisos/raw
+:END:
+rawBisosBasic, then =sysCbmFullyMaterialize.sh= as bystar (log:
+=mb-ephemera/pub-shuttle/tmp/sysCbmFullyMaterialize-261128123151-log.org=). Verify: fail 9, ok 10, skip 1,
+unchecked 2; the script exited 0. The 3.7 fix held: bystar has =~/.nvm= (node v26.13.1). vscodeClaude
+was fixed in place by hand (clone and pip install of bisos.vscodeClaude).
+
+The failures fall in two categories. This TODO is the second: CBM problems, which any fresh system
+shows. They are fixed and tested here (container) first; the first category is then fixed on the box.
+
+- *Category 1 --- this box only (apt, nvidia), not here:* the box's dpkg was broken before the first
+  leaf (log:19): the backports kernel =linux-image/headers-7.3.4+deb13-amd64= stays half-configured
+  because its DKMS hook cannot build nvidia 595.84 for 7.3.4, so every =apt-get install= exits 100,
+  and =sbom_fullUpdate= returns at the first failure. Leaves hit: lcntCore (fonts-farsiweb and the
+  intl fonts, texlive-full, hevea), lcntMultiMedia (gimp ... v4l2loopback-dkms, itself a DKMS module),
+  airflow (libpq-dev, postgresql; then its unit files come out None), nginx and kafka (masked).
+  Fix on the box: =/var/lib/dkms/nvidia/595.84/build/make.log=; an nvidia that builds for 7.3, or back
+  to trixie's 6.12 kernel; =dpkg --configure -a=; and what pulled in the backports kernel
+  (rawBisosBasic or unattended-upgrades). Also there: duplicate =deb-src= lines in
+  =/etc/apt/sources.list= (6/24, 9/25).
+- *Category 2 --- CBM problems:* the TODOs below.
+
+*** TODO <<3.8.1>> =dnsCap_ensureHostsDblock= needs =py-dblock.cs=, absent from bisos3
+=dnsCap_csu.py:220= looks up =py-dblock.cs= on PATH: on a dev host it is =devbin='s link to the pyDblock
+clone; bisos.dnsCap does not require bisos.pyDblock (0.11 on PyPI), so on a fresh system the
+=/etc/hosts= dblocks stay empty and no =.internal= name resolves. Hit: gatsbyBxSidebar, csPlayerUi,
+platform, the PALS example ("does not resolve"), and airflow (=airflow-wvd.pcs:20= =gethostbyname= at
+import: =socket.gaierror=). Fix: bisos.dnsCap requires bisos.pyDblock and calls it as a module, not a
+script on PATH (or the =sys.executable= of bisos3 with its =bin/py-dblock.cs=). Release bisos.dnsCap.
+----- AI Results: ------
+- 2026-11-29: bisos-pip/dnsCap =dnsCap_csu.py= =dnsCap_update=: imports =bisos.pyDblock.updateDblock= and
+  =dblock_runResult= (the =bx:dblock:global:run-result-stdout= handler); expands a copy of =/etc/hosts= in
+  a temporary directory as the invoking user (the dblock commands, =bannaInfo.cs= and =palsHereInfo.cs=,
+  only read), then =sudo cp= installs it (the backup step before is unchanged). Before, =py-dblock.cs= ran
+  under =sudo -E=, so the commands now run as the invoker, not root. =pypiProc.sh -i namespaceRequires=
+  now lists =bisos.pyDblock=. Tested: pyflakes (no new warnings); =expandAll= on a copy of this host's
+  =/etc/hosts= gives it unchanged. Not run: =dnsCap_update= itself (it writes =/etc/hosts=). Needs a
+  bisos.dnsCap release (0.16 on PyPI; the regenerated =setup.py= then requires bisos.pyDblock).
+- Same =shutil.which('py-dblock.cs')= in bisos-pip/banna =updateEtcHosts= (a hand-run command, not on the
+  CBM path): left. bisos-pip/pals =palsHere_csu.py:119= docstring says its command is "run as root by
+  py-dblock.cs (dnsCap_update)": now stale, left.
+
+*** TODO <<3.8.2>> Repos the CBMs need were absent: =bxRepos-gitist.pcs= did not run (or its clones are gone)
+Not in bisos.common's registry, but all five are in bsip4 =bin/bxRepos-gitist.pcs= =reposList=, which
+=bsipProvision.sh:165= (and =bisosBaseDirs.sh:318= =bxGitReposBasesReClone=) runs. In the first box run
+(=2611262000-box/rawBisos.log:5047-5120=) it cloned all 23, these five included, and vscodeClaude.
+In this run every gitist-listed path the CBMs use is absent, and vscodeClaude had to be cloned by hand;
+the rawBisosBasic log of this run is not in pub-shuttle, so whether =[165]= ran is not known. Check on
+the box: that log, =ls /bisos/git/anon/bxRepos/{cliGui,rePublication,bxlcnt}=, and any
+=/bisos/git/anon/bxRepos.<dateTag>= (=bxGitReposBasesReClone= moves =bxRepos= aside and reclones; run
+after =[165]=, it leaves the gitist clones in the old tree). Also: =gitist_clone= runs with
+=doContinue=True= and every PyCS exits 0 (b Stage 4), so a failed or skipped gitist step is silent.
+The registry-or-bootstrap question below stands, but the first fix is that the gitist step runs. All
+five are public on GitHub (=git ls-remote= 2026-11-28):
+- =rePublication/fonts= --- =rawBisos-fonts-sbom.pcs= unzips =fpf.zip=, =XBZar.zip= from it: lcntCore
+  "missing font XB Zar", and lcntBases / lcntMultiMedia then "missing lcntCore".
+- =bxlcnt/bro_lcntBases-rawBisos= --- lcntBases "the bases BXO is missing" (and all its links).
+- =cliGui/webCliGui=, =cliGui/csLib= --- csPlayerPerf's editable =webcligui_api= ("not a valid editable
+  requirement", then =ModuleNotFoundError= in migrate; verify still says ok), csPlayerUi's
+  ="webcligui": "file:/bisos/git/bxRepos/cliGui/webCliGui"= (vite: "Could not load node_modules/webcligui").
+- =bisos-web/astro-starter-bystar= --- astroStarter "cbsSpec ... does not exist".
+Fix: find why the gitist step did not take effect, and make it fail visibly. Open: keep the repos in
+=bxRepos-gitist.pcs= (the 2026-11-02 decision: new repos as data there, not in bisos.common), or also
+have each leaf's =cbmBootstrap-sbom.pcs= Phase 2 clone what it needs (self-contained, 3.7 decision);
+Phase 2 does not exist yet.
+----- AI Results: ------
+
+*** TODO <<3.8.3>> vscodeClaude's leaf has no =cbmBootstrap-sbom.pcs=
+=induct/vscodeClaude= (bro_rawBisosPlatform) runs =/bisos/git/bxRepos/bisos-pip/vscodeClaude/py3/bin/vscodeClaude-cbs.pcs=,
+which is on a box only after a hand clone and pip install (bisos-pip/vscodeClaude is in
+=bxRepos-gitist.pcs= too: its absence is 3.8.2's). Fix, so the leaf does not depend on the clone: =cbmBootstrap-sbom.pcs= with
+=pp("bisos.vscodeClaude")= into =/bisos/venv/py3/bisos3= (the shape of =hereWeb/csPlayerUi='s), and
+=cbsSpec= the bare =vscodeClaude-cbs.pcs= (through PATH).
+----- AI Results: ------
+- 2026-11-29: bro_rawBisosPlatform =induct/vscodeClaude/cbmBootstrap-sbom.pcs= (new, executable): pip
+  =bisos.vscodeClaude= into bisos3, the shape of =hereWeb/kafka='s; =cbmProc.spcs= =cbsSpec= is now
+  =vscodeClaude-cbs.pcs=. bisos.vscodeClaude 0.11 on PyPI (2026-11-04, after its last code commit of
+  11-03) installs =vscodeClaude-cbs.pcs= in =bisos3/bin=. Tested here: the bootstrap's menu,
+  =pipPkg_isInstalled bisos.vscodeClaude= (True), =cbmProc.spcs -i cbm_status=; =cbm_materialize= not
+  run. Reaches a box with the bro_rawBisos push; no release.
+
+*** TODO <<3.8.4>> =contentTree_csu.lcntBody= chmods a file it does not own
+PALS example: =PermissionError ... chmod ... content/tree/Home/index_html/contentBody.html=.
+=contentTree_csu.py:387= =shutil.copy= also copies the mode; the file is tracked in bro_rawBisos (17
+=contentBody.html=) and owned by another account in the anon clone. Fix: =shutil.copyfile=. Open: should
+the built =contentBody.html= be tracked at all? Release bisos.webCap.
+----- AI Results: ------
+
+*** TODO <<3.8.5>> Verification gaps
+- vscodeClaude and reactPlus are =unchecked= (no =verifySpec=): vscodeClaude, =code --list-extensions=
+  has =anthropic.claude-code= and the hooks are installed; reactPlus, =node= and =gatsby= on bystar's PATH.
+- csPlayerPerf verifies ok while its migrate failed: check the Django app answers, not only the unit.
+- =bifSystemd_csu.configFileUpdate= writes a unit whose content is None (airflow): fail with the unit
+  name instead of =ValueError: inBytes ... is None=.
+----- AI Results: ------
+
+*** TODO <<3.8.6>> =sysCbmFullyMaterialize.sh=: a pre-check and its exit code
+- Before the walk: =dpkg --audit= (and =apt-get check=) non-empty means stop with that message --- one
+  clear failure instead of a hundred "Error=100" in every leaf (category 1 above).
+- Exit non-zero when fullyVerify reports fail > 0 (it exited 0 with fail 9), without waiting for the
+  bisos.b exit codes (b Stage 4).
+----- AI Results: ------
+
 ** -
 
 
