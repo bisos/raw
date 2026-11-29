@@ -538,6 +538,16 @@ PALS example: =PermissionError ... chmod ... content/tree/Home/index_html/conten
 =contentBody.html=) and owned by another account in the anon clone. Fix: =shutil.copyfile=. Open: should
 the built =contentBody.html= be tracked at all? Release bisos.webCap.
 ----- AI Results: ------
+- 2026-11-29: on the box, after the 3.8.1 / 3.8.3 fixes, astroStarter.internal still failed with a
+  permission error on the copy of the generated HTML (Mohsen); astro-starter-bystar tracks 6
+  =contentBody.html= and is cloned by =bxRepos-gitist.pcs= as =bisos=, while the walk runs as bystar.
+- 2026-11-29: bisos-pip/webCap =contentTree_csu.py=: =shutil.copyfile= instead of =shutil.copy= in
+  =lcntBody= (the HeVeA page into =contentBody.html=) and in =filesPlace= (a files node into
+  =site/public/=), the same chmod. Tested here: pyflakes (no new warnings); =lcntBodies= and =filesPlace=
+  on a scratch copy of astro-starter-bystar's content tree (2 pages built, 1 file placed). Not
+  reproduced: the other-owner case (needs a file bystar does not own). It needs group write on the
+  file; a clone bystar cannot write at all would still fail (then the gitist clone's ownership is the
+  fix). Needs a bisos.webCap release (0.20 on PyPI). The tracking question stays open.
 
 *** TODO <<3.8.5>> Verification gaps
 - vscodeClaude and reactPlus are =unchecked= (no =verifySpec=): vscodeClaude, =code --list-extensions=
