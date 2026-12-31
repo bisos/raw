@@ -60,7 +60,7 @@ example, each leaf ultimately runs =installRawBisos.sh= (which fetches and runs
 | Platform            | Command                | Layered on top of                    |
 |---------------------+------------------------+--------------------------------------|
 | Containers          | =./rawBuildContainer.cs= | =bxObjects/bro_dockerfiles=          |
-| Guests (KVM VMs)    | =./rawBuildGuest.cs=     | =sysCharGuestMaterialize.sh=         |
+| Guests (KVM VMs)    | =./rawBuildGuest.cs=     | guest leaves (=bro_rawBisos=), vagrant-libvirt, ssh |
 | Boxes (raw metal)   | =./rawBuildBox.cs=       | =unsitedBisosDeploy.sh=, over ssh    |
 
 All three support Debian 12 and Debian 13 (the two most recent Debian releases).
@@ -82,7 +82,7 @@ none subsumes another; the container platform is where all four meet.
 
 Only =rawBuildContainer.cs= touches the container pieces, and it touches them
 at arm's length: it locates a leaf and subprocess-invokes that leaf's planted
-=.spcs=, exactly as its siblings shell out to =sysCharGuestMaterialize.sh= and
+=.spcs=, exactly as its siblings shell out to =vagrant= and
 =unsitedBisosDeploy.sh=. The middle two repos are jointly designed with each
 other (specification + framework) and are documented as a pair in their own
 READMEs; this repo is a *consumer* of that pair, not part of it.
@@ -108,17 +108,17 @@ and it is worth being explicit about which is which:
 
 - *=rawBuild*= family --- parameter-addressed, depth.* /One target, an ordered
   sequence of steps./ Selection is =freshDeb= plus a *platform-specific
-  selector*: =platformModel= for containers, the VAG =bpoId= for guests, a
-  destination IP address for boxes.
+  selector*: =platformModel= for containers, a guest leaf (and an instance) for
+  guests, a destination IP address for boxes.
 
   #+begin_src sh
   rawBuildContainer.cs -i procContainer --freshDeb="13" --platformModel="sysd-priv" \
       --steps='["delete", "up", "rawBisosBase", "down", "up", "rawBisosCBMs"]'
   #+end_src
 
-The =rawBuild*= family deliberately does *not* use the walker. =rawBuildGuest.cs=
-and =rawBuildBox.cs= have no tree to walk --- their targets are a bpoId and an
-IP address, not directories. What the three siblings share is =freshDeb= and a
+The =rawBuild*= family deliberately does *not* use the walker. =rawBuildBox.cs=
+has no tree to walk --- its target is an IP address; =rawBuildGuest.cs= reads one
+guest leaf, a directory, but there is no tree of them to walk (yet). What the three siblings share is =freshDeb= and a
 uniform face for reconstruction; a tree is a container-side implementation
 detail that only one of them has. Pushing the =steps= pipeline down into the
 container framework would buy multi-leaf iteration at the cost of the
@@ -316,19 +316,39 @@ Parameter values use Python-literal syntax (e.g. =True=, not ='t'=).
   :CUSTOM_ID: guests-kvm-vms-----rawbuildguestcs
   :END:
 
-Builds generic Debian 12 and Debian 13 guest VMs (VAG model), as an orchestration
-layer on top of =sysCharGuestMaterialize.sh=. Single layer, one command per
-release (=freshDeb= selects the =pmp_VAG-deb{12,13}_= bpoId):
+A guest, once up, is a box that can also be created and destroyed: =procGuest= adds the VM lifecycle
+around the ssh steps of =rawBuildBox.cs=. KVM/libvirt is the means, through vagrant-libvirt.
+
+- *The guest leaf* --- like a =bro_dockerfiles= container leaf, a public directory:
+  =bxObjects/bro_rawBisos/bro_sysChar_guest_freshDebian13= (=--freshDeb=13=, or =--guest=<path>=). Its file
+  params, in the shape of a sysChar BPO, name the base box (built by the kvmImages capability,
+  bisos.vagrantBaseBoxes), the sizing and the install account (vagrant). Read only.
+- *Instances* --- each =create= makes the next numbered one, and all are kept:
+  =/bisos/var/rawBuild/guests/<guestName>/<N>/= holds its generated Vagrantfile and =procGuest.log=; its
+  libvirt domain (=qemu:///system=) is =<guestName>-<N>=, listed by virt-manager.
 
 #+begin_src sh
-rawBuildGuest.cs -i buildGuest_rawBisos --freshDeb="12"
-rawBuildGuest.cs -i buildGuest_rawBisos --freshDeb="13"
+rawBuildGuest.cs -i procGuest --freshDeb=13 --steps='["create", "reach", "halt"]'   # boot only; stays defined
+rawBuildGuest.cs -i procGuest --freshDeb=13 --steps='["create", "reach", "rawBisosBase", "reboot", "rawBisosCBMs", "verify", "halt"]'
+rawBuildGuest.cs -i procGuest --freshDeb=13 --instance=1 --steps='["destroy"]'
+rawBuildGuest.cs -i guestsPs --freshDeb=13
+rawBuildGuest.cs -i guestVerify --freshDeb=13   # read only; last line: guest verify: ok|fail
 #+end_src
 
-/Status: starting point --- the materialization is not yet wired./ Renamed from =rawBuildKvm.cs=
-(2026-11-28): a guest is what it is, KVM/libvirt is the means. The plan (AI-WorkPlan.org 3.6): a
-guest, once up, is a box that can also be created and destroyed --- =procGuest= adds =create= and
-=destroy= around the ssh steps of =rawBuildBox.cs=.
+| Step                 | Meaning                                                              |
+|----------------------+----------------------------------------------------------------------|
+| =create=               | the next instance: its Vagrantfile, =vagrant up=, the domain's title, its address |
+| =up=                   | start an existing (halted) instance                                  |
+| the box steps        | =reach=, =deBisosIfy=, =rawBisosBase=, =reboot=, =rawBisosCBMs=, =verify=, over ssh as vagrant |
+| =halt=                 | shut it off; it stays defined                                        |
+| =destroy=              | remove its domain and disk; its directory and record stay            |
+
+=create= comes first when it is there; the other steps act on =--instance=, by default the last. The
+kvmImages CBM runs =create=, =reach=, =halt= after building the box, so the regression tree checks the image
+by a boot. Sited guests, from a BPO, stay with bsip4's =sysCharGuestMaterialize.sh=.
+
+/Status: written 2026-12-31 (AI-WorkPlan.org 3.6); =vagrant up= not yet run on a box./ The code:
+=rawBuildVag.py=.
 
 * Boxes (raw metal) --- ./rawBuildBox.cs
   :PROPERTIES:

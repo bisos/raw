@@ -22,7 +22,7 @@ architecture, what works, what is untested and the design decisions made so far.
 This file is maintained by Claude. Updates are typically triggered by the
 =/bx-status-update= slash command, after major interactions, or before a release.
 
-Last updated: 2026-11-28.
+Last updated: 2026-12-31.
 
 * Current State
 
@@ -44,11 +44,16 @@ platforms live here:
   of =rawBuildSsh.py= on top of =unsitedBisosDeploy.sh=. Checked here: compiles, the menu, a usage
   error, an unreachable target (=reach= fails); =rawBuildVerify.collect= and =SshTarget.fetch= with
   local bash for ssh (report, logs, run.json, compare by start). *Not yet run on a box.*
-- =rawBuildGuest.cs= --- guests (KVM VMs, VAG); renamed from =rawBuildKvm.cs= 2026-11-28 (3.5).
-  Starting point; *not yet tested* --- build body is a placeholder (3.6).
+- =rawBuildGuest.cs= --- guests (KVM VMs); renamed from =rawBuildKvm.cs= 2026-11-28 (3.5). 2026-12-31 (3.6,
+  from a bisos-pip/av session): =procGuest= on a guest leaf (a public bro_,
+  =bxObjects/bro_rawBisos/bro_sysChar_guest_freshDebian13=), numbered instances all kept, the steps =create=,
+  =up=, =halt=, =destroy= around the ssh steps; =guestsPs=, =guestVerify=, =guestVagrantfile=. The kvmImages
+  CBM (bisos-pip/vagrantBaseBoxes 2.2) runs it after building the box. Checked here up to =vagrant up= (a stub);
+  *not yet run on a box*.
 
-=rawBuild_csu.py= is the shared CSU (params); =rawBuildVerify.py= (verify, every platform) and
-=rawBuildSsh.py= (the box and guest steps) are shared modules; =README.org= documents all three.
+=rawBuild_csu.py= is the shared CSU (params); =rawBuildVerify.py= (verify, every platform),
+=rawBuildSsh.py= (the box and guest steps) and =rawBuildVag.py= (the guest leaf, instances and VM steps) are
+shared modules; =README.org= documents all three.
 
 * Architecture
 
@@ -105,10 +110,23 @@ platforms live here:
   =verify= first copies the install account's newest raw-bisos log to =~bystar=, so fullyVerify scans it.
 - =rawBuildBox.cs= :: =procBox= --targetName (mandatory) --debInstAcct --debInstAcctPasswd
   --debInstRootPasswd --steps. No =curTargetBox= default yet.
-- =rawBuildGuest.cs= :: =buildGuest_rawBisos= --freshDeb; bpoId =pmp_VAG-deb{12,13}_=;
-  intended to drive =sysCharGuestMaterialize.sh= (placeholder body; 3.6).
+- =rawBuildVag.py= :: =freshDebGuests= (13 -> the bro_ leaf), =GuestSpec= (the leaf's eight file params:
+  sysChar/sysInfo.fps, sysChar/virtSpec.fps, self/guest.fps), instances under
+  =/bisos/var/rawBuild/guests/<guestName>/<N>/= (Vagrantfile, =.vagrant/=, =procGuest.log=), =vagrantfileStr=
+  (=default_prefix ""=: the domain is =<guestName>-<N>=; UEFI from the box's own Vagrantfile), the domain
+  by vagrant's =libvirt/id= UUID through =virsh -c qemu:///system=, its address from the DHCP lease.
+  =GuestTarget(SshTarget)=: named =<guestName>-<N>= (results under =/bisos/var/rawBuild/<guestName>-<N>/=),
+  ssh to the address with no known_hosts record. =guestStepTable= = create, up, the ssh steps, halt, destroy.
+- =rawBuildGuest.cs= :: =procGuest= --guest | --freshDeb, --instance, --steps (=create= first allocates the
+  next instance; else the given or last one), each run appended to =procGuest.log=; =guestsPs=;
+  =guestVerify= (read only: box in Vagrant, last instance's domain defined, its last run with =reach= ok;
+  last line =guest verify: ok|fail=); =guestVagrantfile=.
 
 * Cross-Repo Changes (records outside this repo)
+
+- 2026-12-31 --- for guests (3.6): =bxObjects/bro_rawBisos= =bro_sysChar_guest_freshDebian13/= (the guest
+  leaf; its AI-DevStatus.org); =bisos-pip/vagrantBaseBoxes= =kvmImages-assemble.cs= =guestCreate= and
+  =guestCheck= call =/bisos/core/raw/rebuild/rawBuildGuest.cs= (its AI-WorkPlan.org 2.2).
 
 - 2026-11-28 --- for the box steps (AI-WorkPlan.org 3.2):
   - =bisos/bsip4= =unsitedBisosDeploy.sh=: =debInstAcct= and its passwords everywhere (was =intra=);
@@ -164,8 +182,10 @@ platforms live here:
   uid/gid 509 collision. Belongs to bisos.capability (captured in AI-Outputs.org).
 - Image rebuild with the new raw-bisos script not yet run; the running
   =bisos_deb13-sysd= got the script only by =docker cp=.
-- 5 of 6 container leaves largely unrun; KVM and Box are placeholders; box
-  verb sequence for "rebuild on metal" unresolved.
+- 5 of 6 container leaves largely unrun; Box written, not run on a box.
+- Guests (3.6), not run on a box: =vagrant up= of the Debian 13 box; whether password ssh still works for
+  vagrant after vagrant replaces its insecure key (sshpass relies on it); the lease address on
+  vagrant-libvirt's management network; =unsitedBisosDeploy.sh= against a guest (the =rawBisosBase= step).
 
 * Key Design Decisions
 
@@ -190,7 +210,10 @@ platforms live here:
   the instance/content =steps= pipeline. =containerPs= stays read-only status.
 - Sibling CSU imported as =import rawBuild_csu= (=.cs= runs as a script).
 - =instance= accepted but not part of the leaf path (future: per-instance subdir).
-- KVM: single layer, VAG only, {deb12, deb13}. Box: destination IP positional arg.
+- Guest (Mohsen, 2026-12-31): a guest leaf is a public bro_ in the sysChar shape (bro_rawBisos); boot only
+  in the leaf, provisioning is the steps; numbered instances, all kept; =freshDeb= maps to a leaf; no
+  package (=rawBuildVag.py= beside the others); =sysCharGuestMaterialize.sh= stays for sited guests. Box:
+  =--targetName=.
 - =bisos.b= gotcha: =b.subProc.WOpW(invedBy=self)= SHARES the cmnd's one
   =cmndOutcome=; a later =.bash()= overwrites an earlier one's stdout. Read each
   result inline before the next call.

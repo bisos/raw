@@ -312,6 +312,8 @@ so boxes and guests share one set of ssh steps, and the guest adds the VM lifecy
 - Where box and guest leaves live. A container leaf is a path in a public BRO; box leaves are
   site-specific (IPs, accounts), not for a public repo. Proposed: no tree to start (=targetName=,
   =curTargetBox=); guest leaves a public tree (e.g. =debian/13/guest/vag-desktop/=).
+  Answered for guests (Mohsen, 2026-12-31; see [[3.6]]): a public bro_,
+  =bxObjects/bro_rawBisos/bro_sysChar_guest_freshDebian13=.
 - Which host runs guests: libvirt, and nested virtualization if that host is itself a VM.
 
 * Stage 3 TODOs
@@ -406,7 +408,49 @@ The file, its examples, README.org (the platform table, the Guests section), AI-
 After the Open questions: =create= / =destroy= with a minimal Vagrantfile on the Debian 13 base
 box, then the ssh steps. =withDistroGetVagBaseBox= (=deb13=, the argument count) if the sited path
 is kept working.
+2026-12-31 (Mohsen, from a bisos-pip/av session; decided over three rounds): the guest leaf is a public
+bro_, =bxObjects/bro_rawBisos/bro_sysChar_guest_freshDebian13= (the Open question "where guest leaves
+live"), in the sysChar =.fps= shape plus =self/guest.fps=. Boot only (no provisioning in the leaf).
+Numbered instances, all kept. =freshDeb=13= maps to that leaf, like =containerPathObtain=. No package:
+modules beside =rawBuild_csu.py=. =sysCharGuestMaterialize.sh= stays for sited guests. The kvmImages CBM
+(bisos-pip/vagrantBaseBoxes, its AI-WorkPlan.org 2.2) runs =create=, =reach=, =halt= after building the
+box, so that the image is a defined, shut-off VM in virt-manager: the regression tree's extra check.
+Plan:
+- =rawBuildVag.py= (new): the guest leaf (=GuestSpec=), instances under
+  =/bisos/var/rawBuild/guests/<guestName>/<N>/= (a generated Vagrantfile), =GuestTarget= (an =SshTarget=
+  named =<guestName>-<N>=, reached at the domain's address), the steps =create=, =up=, =halt=, =destroy=,
+  and =guestStepTable= (those around =sshStepTable=).
+- =rawBuildGuest.cs=: =procGuest= (=--guest= or =--freshDeb=, =--instance=, =--steps=), =guestsPs=,
+  =guestVerify= (read-only; last line =guest verify: ok|fail=), =guestVagrantfile=; =buildGuest_rawBisos=
+  removed (a placeholder; no backward compatibility, as 3.5).
+- =rawBuild_csu.py=: a =guest= parameter (the leaf's path).
+- Tested here: the menus, the leaf read, the Vagrantfile written. =vagrant up= only on a box.
 ----- AI Results: ------
+- 2026-12-31: done as planned.
+  - =rawBuildVag.py= (new):
+    - =guestLeaf= (=--guest=, else =freshDebGuests=: 13 only), =GuestSpec= (the eight file params,
+      read with =b.fp=; sizing as =setVmParamsBasedOnSizing=; abode Auto only).
+    - The instances: =/bisos/var/rawBuild/guests/<guestName>/<N>/=, all kept. =vagrantfileStr=: the box,
+      memory, CPUs, a lowercase hostname, no synced folder, =default_prefix ""= (so the domain is
+      =<guestName>-<N>=); UEFI comes from the box's own Vagrantfile.
+    - =GuestTarget= (an =SshTarget= named =<guestName>-<N>=, reached at the domain's lease address, host keys
+      not recorded; =deployArgs= with the address).
+    - The steps =create= (Vagrantfile, =vagrant up=, the domain's =virsh desc= title, the address,
+      =ssh-keygen -R= of it for =unsitedBisosDeploy.sh=), =up=, =halt= (checks =shut off=), =destroy=.
+      =guestStepTable= puts them around =sshStepTable=.
+    - =procGuest.log= per instance; =verifyProblems= for =guestVerify=.
+  - =rawBuildGuest.cs=: =procGuest=, =guestsPs=, =guestVerify=, =guestVagrantfile=; =_instanceOf=
+    (=create= first and alone allocates the next instance; otherwise =--instance=, default the last).
+    =buildGuest_rawBisos= removed. A new menu. Dblocks regenerated in Blee.
+  - =rawBuild_csu.py=: the =guest= parameter.
+- The leaf: bxObjects/bro_rawBisos =bro_sysChar_guest_freshDebian13/= (file params, README.org).
+- Tested here (a container: no vagrant, no libvirt): compile; the menu; =guestVagrantfile=; =guestsPs=
+  (no instance); =guestVerify= (fail: vagrant box list failed, no instance); usage errors (freshDeb 12, a
+  path that is not a leaf, no instance yet, create not first, an unknown step); =procGuest= create with a
+  stub vagrant: instance 1 made, its Vagrantfile, "no libvirt domain", the run recorded =fail=, the next
+  instance 2. The test instances were removed.
+- Not done: =vagrant up= (on a box). To learn there: whether password ssh works for vagrant after vagrant
+  replaces its insecure key (sshpass relies on it), and the lease address of the vagrant-libvirt network.
 
 ** TODO [#A] <<3.7>> The first box CBMs run (261127185834): bystar has no nvm  :aiAndMe:
 :PROPERTIES:

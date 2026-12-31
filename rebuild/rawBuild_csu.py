@@ -184,6 +184,15 @@ def commonParamsSpecify(
         argparseLongOpt='--targetName',
     )
     csParams.parDictAdd(
+        parName='guest',
+        parDescription="A guest leaf: the path of a bro_ like bxObjects/bro_rawBisos/bro_sysChar_guest_freshDebian13",
+        parDataType=None,
+        parDefault=None,
+        parChoices=None,
+        argparseShortOpt=None,
+        argparseLongOpt='--guest',
+    )
+    csParams.parDictAdd(
         parName='debInstAcct',
         parDescription="The account made at Debian install time (intra on a box, vagrant on a guest)",
         parDataType=None,
